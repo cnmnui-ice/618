@@ -18,6 +18,14 @@
   var EVENT = 10;
   var EPS = 1e-9;
 
+  // 凑单品价值折算：清单外买来的东西不是纯浪费，多少有点用。
+  // 按其日常价的 EXTRA_W 折算成“使用价值”，计算多花/少花和小丑指数时都会扣除。
+  var EXTRA_W = 0.3;
+  // 凑单/定金浪费占「必买品日常价总额」达到该比例，浪费项即拿满 25 分
+  var WASTE_DIV = 0.18;
+  function setExtraWeight(w) { EXTRA_W = w; }
+  function extraWeight() { return EXTRA_W; }
+
   function r2(x) { return Math.round(x * 100) / 100; }
 
   function rng(seed) {
@@ -312,7 +320,7 @@
     var P = early + deposits + co.cash;
     // L：清单里买到的这些商品，如果平时(非活动日)每件都在最低价单独买，一共要花多少
     return {
-      P: r2(P), B: r2(B), L: r2(L), E: r2(E), N: r2(P - B), early: r2(early), deposits: r2(deposits),
+      P: r2(P), B: r2(B), L: r2(L), E: r2(E), V: r2(EXTRA_W * E), Ne: r2(P - B - EXTRA_W * E), N: r2(P - B), early: r2(early), deposits: r2(deposits),
       forfeit: r2(forfeit), co: co, obtained: obtained, missing: missing,
       listTotal: r2(listTotal), claimed: r2(listTotal - P)
     };
@@ -397,7 +405,7 @@
             var off = couponCashFast(ps, combos[c]);
             if (off < 0) { continue; }
             var cash = ps.raw - ps.discTotal - off - ps.credit;
-            var N = earlyP + dep + cash - B;
+            var N = earlyP + dep + cash - B - EXTRA_W * E;
             if (best === null || N < best.N - EPS || (Math.abs(N - best.N) < EPS && E < best.E - EPS)) {
               var cps = {};
               Object.keys(combos[c].sel).forEach(function (k) { if (combos[c].sel[k]) { cps[k] = combos[c].sel[k]; } });
@@ -465,13 +473,13 @@
    * 三项都以“必买商品日常价总额”为基数，保证各关卡之间可比；opt 为同样清单下的最优解，最优必为 0 分。 */
   function clownIndex(level, sum, opt) {
     var ref = Math.max(mustBase(level), 1);
-    var gap = Math.max(0, sum.N - opt.sum.N) / ref;
+    var gap = Math.max(0, sum.Ne - opt.sum.Ne) / ref;
     // 活动日买得比“平时每件都在最低价单独买”还贵的部分(含凑单花的钱)，最优解这一项为 0
-    var loss = (Math.max(0, sum.P - sum.L) - Math.max(0, opt.sum.P - opt.sum.L)) / ref;
-    var waste = ((sum.E + sum.forfeit) - (opt.sum.E + opt.sum.forfeit)) / ref;
+    var loss = (Math.max(0, sum.P - sum.L - sum.V) - Math.max(0, opt.sum.P - opt.sum.L - opt.sum.V)) / ref;
+    var waste = (((1 - EXTRA_W) * sum.E + sum.forfeit) - ((1 - EXTRA_W) * opt.sum.E + opt.sum.forfeit)) / ref;
     var a = Math.min(gap / 0.35, 1) * 50;
     var b = Math.min(Math.max(loss, 0) / 0.15, 1) * 25;
-    var c = Math.min(Math.max(waste, 0) / 0.25, 1) * 25;
+    var c = Math.min(Math.max(waste, 0) / WASTE_DIV, 1) * 25;
     var score = Math.max(0, Math.min(100, Math.round(a + b + c)));
     var title = TITLES.filter(function (t) { return score <= t.max; })[0];
     return { score: score, ref: ref, gap: gap, loss: loss, waste: waste, parts: { gap: a, loss: b, waste: c }, title: title };
@@ -505,7 +513,7 @@
   }
 
   var api = {
-    DAYS: DAYS, EVENT: EVENT, r2: r2, money: money,
+    DAYS: DAYS, EVENT: EVENT, r2: r2, money: money, setExtraWeight: setExtraWeight, extraWeight: extraWeight,
     series: series, dayLabel: dayLabel, prepare: prepare,
     eligiblePools: eligiblePools, entryPrice: entryPrice,
     poolStage: poolStage, couponStage: couponStage, couponCombos: couponCombos,

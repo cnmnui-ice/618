@@ -443,14 +443,27 @@
     var saved = E.r2(sum.B - sum.P);
     var saveCls = saved > 0.005 ? 'good' : (saved < -0.005 ? 'bad' : '');
     var saveText = saved > 0.005 ? '实际省钱' : (saved < -0.005 ? '实际多花' : '实际省钱');
-    var vs = E.r2(sum.P - sum.L);   // >0：比平时分开买还贵
+    var vs = E.r2(sum.P - sum.L);          // >0：比平时分开买还贵(未折算凑单品)
     var vsText = vs > 0.005 ? '比平时分开买多花' : '比平时分开买省了';
-    var verdict = vs > 0.005
-      ? '<div class="banner event" style="margin:12px 0 0">🤡 <b>实锤：</b>你一共付了 ' + money(sum.P) + '，而平时每件都在最低价单独买，只要 ' +
-        money(sum.L) + '。参加活动反而<b>多花了 ' + money(vs) + '</b>。</div>'
-      : '<div class="banner" style="margin:12px 0 0">✅ 这次活动确实比平时分开买更划算：你付了 ' + money(sum.P) + '，平时最低价分开买要 ' + money(sum.L) + '，省了 <b>' + money(-vs) + '</b>。</div>';
-    var gapText = (r.gopt.sum.N < r.opt.sum.N - 0.5)
-      ? '<p class="small muted">另外：如果愿意把「可买品」也买下来，全局最优还能把净成本压到 ' + money(r.gopt.sum.N) + '。</p>' : '';
+    var wPct = Math.round(E.extraWeight() * 100) + '%';
+    var veff = E.r2(vs - sum.V);           // 扣掉凑单品的“使用价值”之后
+    var hasExtra = sum.E > 0.005;
+    var extraNote = hasExtra
+      ? '你多买了日常价共 ' + money(sum.E) + ' 的清单外商品，它们不是你要的，只按日常价的 ' + wPct + ' 算作有 ' + money(sum.V) + ' 的价值。'
+      : '';
+    var verdict;
+    if (veff > 0.005) {
+      verdict = '<div class="banner event" style="margin:12px 0 0">🤡 <b>实锤：</b>你一共付了 ' + money(sum.P) + '，平时每件都在最低价单独买，只要 ' +
+        money(sum.L) + '（差 ' + money(vs) + '）。' + extraNote + '折算后，参加活动反而<b>多花了 ' + money(veff) + '</b>。</div>';
+    } else if (vs > 0.005) {
+      verdict = '<div class="banner" style="margin:12px 0 0">🤔 你比平时分开买多付了 ' + money(vs) + '，但' + extraNote +
+        '折算后差不多打平，只是你得到的是你并不需要的东西。</div>';
+    } else {
+      verdict = '<div class="banner" style="margin:12px 0 0">✅ 这次活动确实比平时分开买更划算：你付了 ' + money(sum.P) + '，平时最低价分开买要 ' + money(sum.L) + '，省了 <b>' + money(-vs) + '</b>' +
+        (hasExtra ? '（还多拿了日常价 ' + money(sum.E) + ' 的凑单品）' : '') + '。</div>';
+    }
+    var gapText = (r.gopt.sum.Ne < r.opt.sum.Ne - 0.5)
+      ? '<p class="small muted">另外：如果愿意把「可买品」也买下来，全局最优还能把净成本压到 ' + money(r.gopt.sum.Ne) + '。</p>' : '';
     var next = S.idx < LEVELS.length - 1;
     return '<div class="panel gauge-wrap"><div class="muted">第 ' + S.lv.id + ' 关 · ' + esc(S.lv.name) + '</div>' +
       '<div class="score">' + ci.score + '<small> / 100</small></div>' +
@@ -465,15 +478,16 @@
       stat('你实际支付', money(sum.P), '含提前购买、定金、活动日应付') +
       stat('清单商品日常价', money(sum.B), '清单上买到的商品，平时的价格') +
       stat(saveText, money(Math.abs(saved)), '清单商品日常价 − 你实际支付（已计入凑单支出）', saveCls) +
-      stat('凑单多买', money(sum.E), '清单以外商品的日常价总额', sum.E > 0 ? 'bad' : '') +
+      stat('凑单多买', money(sum.E), '清单以外商品的日常价总额；按 ' + wPct + ' 折算，算你得到 ' + money(sum.V) + ' 的使用价值', sum.E > 0 ? 'bad' : '') +
       stat('平时分开买的最低总价', money(sum.L), '清单里这些商品，平时每件都在最低价单独买，不凑单、不等活动') +
       stat(vsText, money(Math.abs(vs)), '你的实际支付 − 平时分开买的最低总价', vs > 0.005 ? 'bad' : 'good') +
+      (hasExtra ? stat(veff > 0.005 ? '折算凑单品后多花' : '折算凑单品后省了', money(Math.abs(veff)), '上一项 − 凑单品的使用价值 ' + money(sum.V), veff > 0.005 ? 'bad' : 'good') : '') +
       '</div>' + verdict + '</div>' +
 
       '<div class="cols2"><div class="panel"><h3>小丑指数拆解</h3>' +
-      part('距最优方案的差距', ci.parts.gap, 50, '同样的清单下，最优方案净成本 ' + money(r.opt.sum.N) + '，你是 ' + money(sum.N)) +
-      part('比平时分开买还贵的钱', ci.parts.loss, 25, vs > 0.005 ? '平时最低价分开买只要 ' + money(sum.L) + '，你多花了 ' + money(vs) : '没有比平时分开买更贵') +
-      part('凑单 / 定金浪费', ci.parts.waste, 25, '多买清单外商品 ' + money(sum.E) + (sum.forfeit ? '，定金打水漂 ' + money(sum.forfeit) : '')) +
+      part('距最优方案的差距', ci.parts.gap, 50, '同样的清单下(凑单品按 ' + wPct + ' 折价)，最优方案净成本 ' + money(r.opt.sum.Ne) + '，你是 ' + money(sum.Ne)) +
+      part('比平时分开买还贵的钱', ci.parts.loss, 25, veff > 0.005 ? '平时最低价分开买只要 ' + money(sum.L) + '，折算凑单品价值后你多花了 ' + money(veff) : '没有比平时分开买更贵') +
+      part('凑单 / 定金浪费', ci.parts.waste, 25, '多买清单外商品 ' + money(sum.E) + '，其中 ' + (100 - Math.round(E.extraWeight() * 100)) + '% 算浪费' + (sum.forfeit ? '；定金打水漂 ' + money(sum.forfeit) : '')) +
       '</div>' +
       '<div class="panel"><h3>最优买法（同样的清单）</h3>' + planHtml(r.opt) +
       '<p>最优实付 <b>' + money(r.opt.sum.P) + '</b>，比你' + (sum.P - r.opt.sum.P >= 0 ? '少花 <b>' + money(sum.P - r.opt.sum.P) + '</b>' : '多花 ' + money(r.opt.sum.P - sum.P) + '（因为你少买了东西）') + '。</p>' + gapText + '</div></div>' +

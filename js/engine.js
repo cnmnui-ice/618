@@ -32,45 +32,54 @@
 
   /* ---------- 价格序列 ---------- */
 
+  // 每个形状是 11 天的价格倍率(相对日常价)；叠加的随机波动见 series()
   var SHAPES = {
     flat: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
     // 先涨价、再“降价”：活动价看着像直降，其实比日常价还高
-    rise: [1, 1, 1, 1, 1.03, 1.06, 1.09, 1.11, 1.12, 1.12, 1.03],
+    rise: [1, 1, 1, 1.04, 1.09, 1.13, 1.16, 1.18, 1.18, 1.17, 1.05],
     // 真便宜：活动日确实比日常价低
-    honest: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.9],
+    honest: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.88],
     // 一路缓降
-    fall: [1.07, 1.06, 1.05, 1.04, 1.03, 1.02, 1.01, 1, 1, 0.99, 0.96]
+    fall: [1.10, 1.09, 1.07, 1.05, 1.04, 1.02, 1.01, 1, 1, 0.99, 0.95]
   };
 
   function shapeOf(spec) {
-    if (Array.isArray(spec)) { return spec; }
+    if (Array.isArray(spec)) { return spec.slice(); }
     if (typeof spec === 'string' && spec.indexOf('dip') === 0) {
-      // dip:天数[:活动日倍率]  某天出现低价
+      // dip:天数[:活动日倍率]  某天出现明显低价(前后两天也略低)
       var parts = spec.split(':');
       var d = +parts[1];
       var ev = parts[2] ? +parts[2] : 1.0;
       var m = SHAPES.flat.slice();
-      m[d] = 0.88;
-      if (d > 0) { m[d - 1] = 0.95; }
-      if (d < EVENT - 1) { m[d + 1] = 0.95; }
+      m[d] = 0.80;
+      if (d > 0) { m[d - 1] = 0.93; }
+      if (d < EVENT - 1) { m[d + 1] = 0.93; }
       m[EVENT] = ev;
       return m;
     }
-    return SHAPES[spec] || SHAPES.flat;
+    return (SHAPES[spec] || SHAPES.flat).slice();
   }
 
-  function series(base, spec, seed) {
+  /* 价格序列 = 形状倍率 × 随机游走波动(最大约 ±12%)；活动日不加随机波动，只乘 hike。
+   * hike：活动日“突然提价”倍率(商家套路：活动当天悄悄涨价，再配上划线价显示“立省”)。
+   * 价格 >=100 取整，否则保留 1 位小数。 */
+  function series(base, spec, seed, hike, vol) {
     var m = shapeOf(spec);
     var rnd = rng(seed);
+    var span = vol === undefined ? 0.17 : vol;
+    var cap = span * 0.72;       // 随机游走的上下限(默认约 ±12%)
+    var walk = (rnd() - 0.5) * span;
     var out = [];
     for (var i = 0; i < DAYS; i++) {
-      var noise = 1 + (rnd() - 0.5) * 0.02;
-      var v = base * m[i] * (i === EVENT ? 1 : noise);
+      // 带惯性的随机游走：价格会连着涨几天或连着跌几天，而不是每天乱跳
+      walk = Math.max(-cap, Math.min(cap, walk * 0.6 + (rnd() - 0.5) * span));
+      var noise = 1 + walk;
+      var mult = i === EVENT ? m[i] * (hike || 1) : m[i] * noise;
+      var v = base * mult;
       out.push(base >= 100 ? Math.round(v) : Math.round(v * 10) / 10);
     }
     return out;
   }
-
   function dayLabel(i) { return i === EVENT ? '活动日' : 'D-' + (EVENT - i); }
 
   /* ---------- 关卡预处理 ---------- */
@@ -92,6 +101,8 @@
     level.items.forEach(function (it) {
       it.promos = it.promos || [];
       it.eventPrice = it.prices[EVENT];
+      // 高难度关卡规则：活动日价格比日常价低 4% 以上的“特价商品”，不能使用优惠券(也不计入券的使用门槛)
+      it.noCoupon = !!(level.noCouponOnMarkdown && it.eventPrice <= it.base * 0.96 + EPS);
       var minP = Infinity, minD = 0;
       for (var d = 0; d < EVENT; d++) {
         if (it.prices[d] < minP - EPS) { minP = it.prices[d]; minD = d; }
@@ -147,12 +158,14 @@
     var byStore = {};
     var members = {};
     var poolOf = {};
+    var nc = 0;
     entries.forEach(function (e) {
       var it = level.itemMap[e.id];
       var price = entryPrice(it, e.mode);
       raw += price;
-      var bs = byStore[it.store] || (byStore[it.store] = { raw: 0, disc: 0 });
+      var bs = byStore[it.store] || (byStore[it.store] = { raw: 0, disc: 0, nc: 0 });
       bs.raw += price;
+      if (it.noCoupon && e.mode !== 'presale') { bs.nc += price; nc += price; }
       if (e.mode === 'presale') { credit += it.presale.k * it.presale.deposit; }
       var el = eligiblePools(level, it);
       var pid = '';
@@ -183,7 +196,7 @@
         count: m.count, amount: r2(m.amount), ids: m.ids, next: poolNext(p, metric)
       });
     });
-    return { raw: r2(raw), credit: credit, byStore: byStore, pools: pools, discTotal: discTotal, poolOf: poolOf };
+    return { raw: r2(raw), credit: credit, byStore: byStore, pools: pools, discTotal: discTotal, poolOf: poolOf, nc: nc };
   }
 
   /* ---------- 优惠券 ---------- */
@@ -206,18 +219,18 @@
     chosen.forEach(function (x) {
       if (x.c.scope !== 'store') { return; }
       var bs = ps.byStore[x.c.store];
-      var base = bs ? bs.raw - bs.disc : 0;
+      var base = bs ? Math.max(0, bs.raw - bs.disc - bs.nc) : 0;
       var ok = x.key === x.c.store && base + EPS >= x.c.min;
       res.items.push({ key: x.key, id: x.c.id, name: x.c.name, base: r2(base), min: x.c.min, off: ok ? x.c.off : 0, ok: ok });
       if (ok) { storeTotal += x.c.off; }
-      else { res.errors.push('「' + x.c.name + '」未满足使用条件（需' + x.c.min + '元，当前' + r2(base) + '元）'); }
+      else { res.errors.push('「' + x.c.name + '」未满足使用条件（需' + x.c.min + '元，当前' + r2(base) + '元' + (bs && bs.nc ? '，已扣除不能用券的特价商品 ' + r2(bs.nc) + ' 元' : '') + '）'); }
     });
     chosen.forEach(function (x) {
       if (x.c.scope !== 'platform') { return; }
-      var base = ps.raw - ps.discTotal - storeTotal;
+      var base = Math.max(0, ps.raw - ps.discTotal - storeTotal - ps.nc);
       var ok = x.key === 'platform' && base + EPS >= x.c.min;
       res.items.push({ key: x.key, id: x.c.id, name: x.c.name, base: r2(base), min: x.c.min, off: ok ? x.c.off : 0, ok: ok });
-      if (!ok) { res.errors.push('「' + x.c.name + '」未满足使用条件（需' + x.c.min + '元，当前' + r2(base) + '元）'); }
+      if (!ok) { res.errors.push('「' + x.c.name + '」未满足使用条件（需' + x.c.min + '元，当前' + r2(base) + '元' + (ps.nc ? '，已扣除不能用券的特价商品 ' + r2(ps.nc) + ' 元' : '') + '）'); }
     });
     res.total = res.items.reduce(function (s, i) { return s + i.off; }, 0);
     return res;
@@ -288,17 +301,18 @@
       deposits += d;
       if (!(st.cart && st.cart[id])) { forfeit += d; }
     });
-    var B = 0, E = 0, listTotal = 0;
+    var B = 0, E = 0, L = 0, listTotal = 0;
     var missing = [];
     level.items.forEach(function (it) {
       if (obtained[it.id]) {
-        if (it.role === 'extra') { E += it.base; } else { B += it.base; }
+        if (it.role === 'extra') { E += it.base; } else { B += it.base; L += it.minPrice; }
         listTotal += it.list;
       } else if (it.role === 'must') { missing.push(it.id); }
     });
     var P = early + deposits + co.cash;
+    // L：清单里买到的这些商品，如果平时(非活动日)每件都在最低价单独买，一共要花多少
     return {
-      P: r2(P), B: r2(B), E: r2(E), N: r2(P - B), early: r2(early), deposits: r2(deposits),
+      P: r2(P), B: r2(B), L: r2(L), E: r2(E), N: r2(P - B), early: r2(early), deposits: r2(deposits),
       forfeit: r2(forfeit), co: co, obtained: obtained, missing: missing,
       listTotal: r2(listTotal), claimed: r2(listTotal - P)
     };
@@ -329,12 +343,12 @@
     for (i = 0; i < cb.stores.length; i++) {
       c = cb.stores[i];
       bs = ps.byStore[c.store];
-      base = bs ? bs.raw - bs.disc : 0;
+      base = bs ? Math.max(0, bs.raw - bs.disc - bs.nc) : 0;
       if (base + EPS < c.min) { return -1; }
       total += c.off;
     }
     if (cb.plat) {
-      base = ps.raw - ps.discTotal - total;
+      base = Math.max(0, ps.raw - ps.discTotal - total - ps.nc);
       if (base + EPS < cb.plat.min) { return -1; }
       total += cb.plat.off;
     }
@@ -447,12 +461,13 @@
     return set;
   }
 
-  /* 小丑指数 = 距最优解的差距(0~50) + 比日常价多花的钱(0~25) + 凑单/定金浪费(0~25)
+  /* 小丑指数 = 距最优解的差距(0~50) + 比“平时分开买”还贵的钱(0~25) + 凑单/定金浪费(0~25)
    * 三项都以“必买商品日常价总额”为基数，保证各关卡之间可比；opt 为同样清单下的最优解，最优必为 0 分。 */
   function clownIndex(level, sum, opt) {
     var ref = Math.max(mustBase(level), 1);
     var gap = Math.max(0, sum.N - opt.sum.N) / ref;
-    var loss = (Math.max(0, sum.N) - Math.max(0, opt.sum.N)) / ref;
+    // 活动日买得比“平时每件都在最低价单独买”还贵的部分(含凑单花的钱)，最优解这一项为 0
+    var loss = (Math.max(0, sum.P - sum.L) - Math.max(0, opt.sum.P - opt.sum.L)) / ref;
     var waste = ((sum.E + sum.forfeit) - (opt.sum.E + opt.sum.forfeit)) / ref;
     var a = Math.min(gap / 0.35, 1) * 50;
     var b = Math.min(Math.max(loss, 0) / 0.15, 1) * 25;
@@ -502,3 +517,4 @@
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; }
   else { root.Engine = api; }
 })(typeof window !== 'undefined' ? window : this);
+

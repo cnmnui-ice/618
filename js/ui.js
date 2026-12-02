@@ -124,11 +124,13 @@
       '<div class="panel"><h3>你的购物清单</h3>' +
       '<table class="tbl"><tr><th>商品</th><th>类型</th><th class="num">日常价</th></tr>' + list + '</table>' +
       '<p class="small muted">必买品必须买到；可买品买不买随意，买了不算浪费。店里清单以外的商品，买了就算“凑单”。</p></div>' +
-      '<div class="panel"><h3>活动规则</h3>' + rulesHtml(lv) + '</div></div>' +
+      '<div class="panel"><h3>📢 大促预告</h3>' +
+      '<p><b>活动内容：未公布。</b>商家只说“有惊喜”，具体有什么优惠、门槛是多少，要到<b>活动当天</b>才知道。</p>' +
+      '<p class="muted">小道消息（不一定准）：' + esc(lv.rumor || '暂无') + '</p></div></div>' +
       '<div class="panel"><h3>玩法</h3><ul class="rules">' +
       '<li>从 <b>D-10</b> 开始，每天可以决定买不买哪些商品，然后进入下一天。<b>只能往后，不能回头</b>。</li>' +
-      '<li>非活动日购买：按当天价格<b>立即付款，没有任何优惠</b>。商品价格每天小幅波动，请留意走势。</li>' +
-      '<li><b>活动当天</b>才有满减、优惠券。把商品放进购物车，选好优惠后结算。</li>' +
+      '<li>非活动日购买：按当天价格<b>立即付款，没有任何优惠</b>。商品价格每天都在波动，请留意走势。</li>' +
+      '<li><b>活动当天</b>才公布优惠内容，价格也可能涨、可能降、也可能和平时一样——早买有早买的把握，晚买有晚买的风险。</li>' +
       '<li>结算后，系统会算出<b>最优买法</b>，并给你打出“小丑指数”（0 最聪明，100 最小丑）。</li></ul>' +
       '<p><b>提示：</b>' + esc(lv.tip) + '</p></div>' +
       '<div class="actions-row"><button class="btn gray" data-act="home">返回</button>' +
@@ -171,10 +173,12 @@
       : '<span class="trend-down">▼ 较昨日 ' + pct.toFixed(1) + '%</span>';
   }
 
+  // 活动内容在活动当天才公布：之前不显示任何优惠标签
   function promoTags(lv, it) {
+    if (S.day !== EVENT) { return ''; }
     return it.promos.map(function (id) {
       return '<span class="tag promo">' + esc(lv.poolMap[id].name) + '</span>';
-    }).join('');
+    }).join('') + (it.noCoupon ? '<span class="tag bad">特价·不可用券</span>' : '');
   }
 
   function itemActions(it) {
@@ -255,7 +259,8 @@
       var cps = lv.coupons.filter(function (c) { return c.store === st.id; }).map(function (c) {
         return '<span class="tag">' + esc(c.name + ' 满' + c.min + '减' + c.off) + '</span>';
       }).join('');
-      return '<div class="store"><div class="store-head"><b>🏬 ' + esc(st.name) + '</b>' + pools + cps + '</div>' +
+      var head = S.day === EVENT ? pools + cps : '<span class="tag">活动内容活动当天公布</span>';
+      return '<div class="store"><div class="store-head"><b>🏬 ' + esc(st.name) + '</b>' + head + '</div>' +
         '<div class="items">' + its.map(itemCard).join('') + '</div></div>';
     }).join('');
   }
@@ -290,6 +295,7 @@
         sel = '<span class="tag">无可用优惠</span>';
       }
       return '<div class="cart-row"><span>' + it.icon + ' ' + esc(it.name) + (e.mode === 'presale' ? ' <span class="tag presale">尾款</span>' : '') +
+        (it.noCoupon && e.mode !== 'presale' ? ' <span class="tag bad">特价·不可用券</span>' : '') +
         '</span><b>' + money(price) + '</b><div class="sub">' + sel + '</div></div>';
     }).join('');
 
@@ -348,7 +354,7 @@
     var ev = S.day === EVENT;
     var left = EVENT - S.day;
     var banner = ev
-      ? '<div class="banner event">🔥 <b>活动日到了！</b>满减、优惠券今天才生效。选好商品加入购物车，在右侧选择优惠后结算。</div>'
+      ? '<div class="banner event">🔥 <b>活动日到了，今天的优惠内容公布了！</b>先看右侧“活动规则”，再选商品加入购物车、选择优惠后结算。<br>注意：商品的活动价可能涨、可能降、也可能和平时一样，对比一下“较昨日”走势。</div>'
       : '<div class="banner">距离大促还有 <b>' + left + '</b> 天。今天买的东西按当天价格<b>立即付款，没有任何优惠</b>；决定好后点“进入下一天”，<b>不能回头</b>。</div>';
     var side = checklistHtml();
     if (ev) {
@@ -358,7 +364,12 @@
         '<div class="muted small">提前购买和预售定金都算已支出。</div></div>' +
         '<div class="actions-row" style="margin:0"><button class="btn big" data-act="next">进入下一天（' + E.dayLabel(S.day + 1) + '） ▶</button></div>';
     }
-    side += '<details class="panel"><summary><b>活动规则</b></summary>' + rulesHtml(lv) + '</details>';
+    if (ev) {
+      side += '<details class="panel" open><summary><b>今日公布的活动规则</b></summary>' + rulesHtml(lv) + '</details>';
+    } else {
+      side += '<div class="panel"><h3>📢 大促预告</h3><div class="muted small">活动内容未公布，活动当天才知道。</div>' +
+        (lv.rumor ? '<div class="small" style="margin-top:6px">小道消息：' + esc(lv.rumor) + '</div>' : '') + '</div>';
+    }
     return timelineHtml() + banner + '<div class="gamebody"><section class="shop">' + storesHtml() + '</section><aside class="side">' + side + '</aside></div>';
   }
 
@@ -380,10 +391,14 @@
       return '<span class="tag bad">多花 ' + money(E.r2(ob.price - low.price)) + '</span>' + E.dayLabel(low.day) + ' 只要 ' + money(low.price);
     }
     var earlyMin = it.minPrice;
+    var prev = it.prices[EVENT - 1];
+    var hike = it.eventPrice / prev - 1;
+    var hikeTag = (hike >= 0.04 ? '<span class="tag bad">活动当天悄悄涨价 +' + Math.round(hike * 100) + '%</span>' : '') +
+      (it.noCoupon ? '<span class="tag bad">特价商品·不可用券</span>' : '');
     if (it.eventPrice > earlyMin + 0.05) {
-      return '<span class="tag bad">活动价比 ' + E.dayLabel(it.minDay) + ' 还贵 ' + money(E.r2(it.eventPrice - earlyMin)) + '</span>' + E.dayLabel(it.minDay) + ' 只要 ' + money(earlyMin);
+      return hikeTag + '<span class="tag bad">活动价比 ' + E.dayLabel(it.minDay) + ' 还贵 ' + money(E.r2(it.eventPrice - earlyMin)) + '</span>' + E.dayLabel(it.minDay) + ' 只要 ' + money(earlyMin);
     }
-    return '<span class="tag good">活动价不高于此前价格</span>';
+    return hikeTag + '<span class="tag good">活动价不高于此前价格</span>';
   }
 
   function planHtml(opt) {
@@ -428,6 +443,12 @@
     var saved = E.r2(sum.B - sum.P);
     var saveCls = saved > 0.005 ? 'good' : (saved < -0.005 ? 'bad' : '');
     var saveText = saved > 0.005 ? '实际省钱' : (saved < -0.005 ? '实际多花' : '实际省钱');
+    var vs = E.r2(sum.P - sum.L);   // >0：比平时分开买还贵
+    var vsText = vs > 0.005 ? '比平时分开买多花' : '比平时分开买省了';
+    var verdict = vs > 0.005
+      ? '<div class="banner event" style="margin:12px 0 0">🤡 <b>实锤：</b>你一共付了 ' + money(sum.P) + '，而平时每件都在最低价单独买，只要 ' +
+        money(sum.L) + '。参加活动反而<b>多花了 ' + money(vs) + '</b>。</div>'
+      : '<div class="banner" style="margin:12px 0 0">✅ 这次活动确实比平时分开买更划算：你付了 ' + money(sum.P) + '，平时最低价分开买要 ' + money(sum.L) + '，省了 <b>' + money(-vs) + '</b>。</div>';
     var gapText = (r.gopt.sum.N < r.opt.sum.N - 0.5)
       ? '<p class="small muted">另外：如果愿意把「可买品」也买下来，全局最优还能把净成本压到 ' + money(r.gopt.sum.N) + '。</p>' : '';
     var next = S.idx < LEVELS.length - 1;
@@ -445,11 +466,13 @@
       stat('清单商品日常价', money(sum.B), '清单上买到的商品，平时的价格') +
       stat(saveText, money(Math.abs(saved)), '清单商品日常价 − 你实际支付（已计入凑单支出）', saveCls) +
       stat('凑单多买', money(sum.E), '清单以外商品的日常价总额', sum.E > 0 ? 'bad' : '') +
-      '</div></div>' +
+      stat('平时分开买的最低总价', money(sum.L), '清单里这些商品，平时每件都在最低价单独买，不凑单、不等活动') +
+      stat(vsText, money(Math.abs(vs)), '你的实际支付 − 平时分开买的最低总价', vs > 0.005 ? 'bad' : 'good') +
+      '</div>' + verdict + '</div>' +
 
       '<div class="cols2"><div class="panel"><h3>小丑指数拆解</h3>' +
       part('距最优方案的差距', ci.parts.gap, 50, '同样的清单下，最优方案净成本 ' + money(r.opt.sum.N) + '，你是 ' + money(sum.N)) +
-      part('比日常价多花的钱', ci.parts.loss, 25, saved < 0 ? '你为这些商品多掏了 ' + money(-saved) : '没有比日常价多花') +
+      part('比平时分开买还贵的钱', ci.parts.loss, 25, vs > 0.005 ? '平时最低价分开买只要 ' + money(sum.L) + '，你多花了 ' + money(vs) : '没有比平时分开买更贵') +
       part('凑单 / 定金浪费', ci.parts.waste, 25, '多买清单外商品 ' + money(sum.E) + (sum.forfeit ? '，定金打水漂 ' + money(sum.forfeit) : '')) +
       '</div>' +
       '<div class="panel"><h3>最优买法（同样的清单）</h3>' + planHtml(r.opt) +

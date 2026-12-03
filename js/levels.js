@@ -16,6 +16,13 @@
       promos: opt.promos || []
     };
     if (opt.presale) { it.presale = opt.presale; }
+    // flash: {day, off} 某天出现限时秒杀(只限当天，价格 = 当天价 × (1-off))
+    if (opt.flash) {
+      var fp = it.prices[opt.flash.day] * (1 - opt.flash.off);
+      it.flash = { day: opt.flash.day, price: base >= 100 ? Math.round(fp) : Math.round(fp * 10) / 10 };
+    }
+    // bait: 活动日页面展示价 = 真实活动价 × bait(<1)，加入购物车后“恢复原价”
+    if (opt.bait) { it.bait = opt.bait; }
     return it;
   }
 
@@ -43,7 +50,7 @@
     ],
     coupons: []
   }, [
-    ['保温杯', '🥤', 'S1', 'must', 79, 'flat', { promos: ['p1'] }],
+    ['保温杯', '🥤', 'S1', 'must', 79, 'flat', { promos: ['p1'], flash: { day: 5, off: 0.08 } }],
     ['数据线', '🔌', 'S1', 'must', 25.9, 'flat', { promos: ['p1'], hike: 0.9 }],
     ['便签本', '📒', 'S1', 'extra', 9.9, 'flat', { promos: ['p1'] }],
     ['洗脸巾', '🧻', 'S1', 'extra', 12.9, 'flat', { promos: ['p1'], hike: 1.12 }],
@@ -65,9 +72,9 @@
     ],
     coupons: []
   }, [
-    ['机械键盘', '⌨️', 'S1', 'must', 169, 'rise', { promos: ['p1'] }],
-    ['超大鼠标垫', '🖱️', 'S1', 'must', 39, 'flat', { promos: ['p1'], hike: 1.18 }],
-    ['显示器支架', '🖥️', 'S1', 'optional', 119, 'dip:4:1.0', { promos: ['p1'], hike: 1.1 }],
+    ['机械键盘', '⌨️', 'S1', 'must', 169, 'rise', { promos: ['p1'], bait: 0.9 }],
+    ['超大鼠标垫', '🖱️', 'S1', 'must', 39, 'flat', { promos: ['p1'], hike: 1.18, flash: { day: 3, off: 0.14 } }],
+    ['显示器支架', '🖥️', 'S1', 'optional', 119, 'dip:4:1.0', { promos: ['p1'], hike: 1.1, flash: { day: 7, off: 0.1 } }],
     ['手机支架', '📱', 'S1', 'extra', 15.9, 'flat', { promos: ['p1'] }],
     ['擦屏布', '🧽', 'S1', 'extra', 9.9, 'flat', { promos: ['p1'], hike: 0.9 }],
     ['氮化镓充电头', '🔋', 'S1', 'extra', 35, 'dip:6:1.0', { promos: ['p1'] }],
@@ -95,9 +102,9 @@
       { id: 'c4', name: '平台大额券', scope: 'platform', min: 500, off: 80, alone: true }
     ]
   }, [
-    ['蓝牙耳机', '🎧', 'S2', 'must', 249, 'rise', { promos: ['p2'] }],
-    ['大容量充电宝', '🔋', 'S2', 'must', 129, 'dip:6:1.0', { promos: ['p2'], hike: 1.12 }],
-    ['六条装纯棉毛巾', '🧼', 'S1', 'must', 39.9, 'flat', { promos: ['p1'], hike: 1.15 }],
+    ['蓝牙耳机', '🎧', 'S2', 'must', 249, 'rise', { promos: ['p2'], flash: { day: 7, off: 0.1 } }],
+    ['大容量充电宝', '🔋', 'S2', 'must', 129, 'dip:6:1.0', { promos: ['p2'], hike: 1.12, bait: 0.88 }],
+    ['六条装纯棉毛巾', '🧼', 'S1', 'must', 39.9, 'flat', { promos: ['p1'], hike: 1.15, flash: { day: 4, off: 0.15 } }],
     ['纯棉四件套', '🛏️', 'S1', 'optional', 189, 'honest', { promos: ['p1'] }],
     ['数据线套装', '🔌', 'S2', 'extra', 39.9, 'flat', { promos: ['p2'] }],
     ['手机钢化膜', '📱', 'S2', 'extra', 25.9, 'flat', { promos: ['p2'], hike: 0.88 }],
@@ -130,10 +137,10 @@
     ['空气炸锅（预售）', '🍟', 'S2', 'must', 399, 'rise',
       { promos: ['p3'], presale: { price: 359, deposit: 50, k: 2, from: 2, to: 8 } }],
     ['全棉四件套', '🛏️', 'S1', 'must', 169, 'honest', { promos: ['p1', 'p2'] }],
-    ['收纳箱三件套', '📦', 'S1', 'must', 59, 'flat', { promos: ['p1', 'p2'], hike: 1.15 }],
+    ['收纳箱三件套', '📦', 'S1', 'must', 59, 'flat', { promos: ['p1', 'p2'], hike: 1.15, bait: 0.9, flash: { day: 6, off: 0.12 } }],
     ['破壁机（预售）', '🥛', 'S1', 'optional', 299, 'rise',
       { promos: ['p3'], presale: { price: 269, deposit: 30, k: 2, from: 1, to: 8 } }],
-    ['蓝牙音箱', '🔊', 'S2', 'optional', 199, 'dip:3:1.0', { promos: ['p3'], hike: 1.1 }],
+    ['蓝牙音箱', '🔊', 'S2', 'optional', 199, 'dip:3:1.0', { promos: ['p3'], hike: 1.1, flash: { day: 5, off: 0.12 } }],
     ['乳胶枕', '😴', 'S1', 'extra', 99, 'flat', { promos: ['p1', 'p2'], hike: 1.12 }],
     ['香薰蜡烛', '🕯️', 'S1', 'extra', 49, 'flat', { promos: ['p1', 'p2'] }],
     ['棉拖鞋', '🥿', 'S1', 'extra', 29.9, 'flat', { promos: ['p1', 'p2'], hike: 0.88 }],
@@ -167,13 +174,13 @@
       { id: 'k5', name: '平台大额券', scope: 'platform', min: 600, off: 90, alone: true }
     ]
   }, [
-    ['电动牙刷', '🪥', 'S2', 'must', 299, 'rise', { promos: ['b1', 'x1'] }],
+    ['电动牙刷', '🪥', 'S2', 'must', 299, 'rise', { promos: ['b1', 'x1'], bait: 0.9, flash: { day: 6, off: 0.08 } }],
     ['空气炸锅（预售）', '🍟', 'S1', 'must', 359, 'rise',
       { promos: ['x1'], presale: { price: 329, deposit: 40, k: 2, from: 1, to: 8 } }],
-    ['记忆棉枕头', '😴', 'S1', 'must', 129, 'dip:5:1.0', { promos: ['a1', 'a2'], hike: 1.12 }],
-    ['温和洗面奶', '🧴', 'S3', 'must', 79, 'fall', { promos: ['c1'] }],
+    ['记忆棉枕头', '😴', 'S1', 'must', 129, 'dip:5:1.0', { promos: ['a1', 'a2'], hike: 1.12, flash: { day: 7, off: 0.1 } }],
+    ['温和洗面奶', '🧴', 'S3', 'must', 79, 'fall', { promos: ['c1'], flash: { day: 4, off: 0.15 } }],
     ['无线鼠标', '🖱️', 'S2', 'optional', 99, 'honest', { promos: ['b1', 'x1'] }],
-    ['补水面膜', '🎭', 'S3', 'optional', 59.9, 'dip:7:1.0', { promos: ['c1'], hike: 1.15 }],
+    ['补水面膜', '🎭', 'S3', 'optional', 59.9, 'dip:7:1.0', { promos: ['c1'], hike: 1.15, bait: 0.88 }],
     ['收纳盒', '📦', 'S1', 'extra', 35.9, 'flat', { promos: ['a1', 'a2'], hike: 1.1 }],
     ['纯棉浴巾', '🛁', 'S1', 'extra', 49.9, 'flat', { promos: ['a1', 'a2'], hike: 0.9 }],
     ['快充数据线', '🔌', 'S2', 'extra', 29.9, 'flat', { promos: ['b1', 'x1'] }],

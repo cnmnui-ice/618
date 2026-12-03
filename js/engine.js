@@ -115,8 +115,12 @@
       for (var d = 0; d < EVENT; d++) {
         if (it.prices[d] < minP - EPS) { minP = it.prices[d]; minD = d; }
       }
+      // 限时秒杀价：只在某一天、限时可买；玩家如果抢到，就是那天的实际成交价
+      if (it.flash && it.flash.price < minP - EPS) { minP = it.flash.price; minD = it.flash.day; }
       it.minPrice = minP;
       it.minDay = minD;
+      // 购物车恢复原价：活动日商品页展示的“活动价”(baitPrice)比加入购物车后的真实价格(eventPrice)低
+      it.baitPrice = it.bait ? (it.base >= 100 ? Math.round(it.eventPrice * it.bait) : Math.round(it.eventPrice * it.bait * 10) / 10) : 0;
       level.itemMap[it.id] = it;
     });
     level._ready = true;
